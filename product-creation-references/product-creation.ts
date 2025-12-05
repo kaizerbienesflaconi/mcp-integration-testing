@@ -1,10 +1,13 @@
 /**
- * commercetools Product Creation Script Demo
+ * commercetools Order Custom Fields Script Demo
  *
  * This script demonstrates the required API payloads for:
  * 1. Obtaining an OAuth token.
- * 2. Creating a Product Type with a custom 'exclusive' (boolean) attribute.
- * 3. Creating a Product Draft that sets the 'exclusive' attribute to true or false.
+ * 2. Creating a Type Definition with custom fields for Orders:
+ *    - optileRedirectUrl (String)
+ *    - optileListUrl (String)
+ *    - optileIntegration (String)
+ * 3. Setting custom fields on an existing Order.
  *
  * NOTE: This is a simulated script using a placeholder 'apiFetch' function.
  * In a real Node.js application, you would use the official
@@ -17,9 +20,10 @@ interface AuthResponse {
     token: string;
 }
 
-interface ProductTypeResponse {
+interface TypeResponse {
     id: string;
     key: string;
+    version: number;
 }
 
 interface AuthPayload {
@@ -31,39 +35,37 @@ interface LocalizedString {
     en: string;
 }
 
-interface AttributeDefinition {
+interface FieldDefinition {
     name: string;
     label: LocalizedString;
     type: { name: string };
-    isRequired: boolean;
-    isSearchable: boolean;
+    required: boolean;
+    inputHint?: string;
 }
 
-interface ProductTypePayload {
+interface TypeDraft {
     key: string;
-    name: string;
-    description: string;
-    attributes: AttributeDefinition[];
-}
-
-interface ProductAttribute {
-    name: string;
-    value: boolean;
-}
-
-interface ProductVariant {
-    attributes: ProductAttribute[];
-}
-
-interface ProductPayload {
-    key: string;
-    productType: {
-        key: string;
-    };
     name: LocalizedString;
-    slug: LocalizedString;
-    masterVariant: ProductVariant;
-    publish: boolean;
+    description?: LocalizedString;
+    resourceTypeIds: string[];
+    fieldDefinitions: FieldDefinition[];
+}
+
+interface OrderUpdateAction {
+    action: string;
+    name?: string;
+    value?: string;
+    type?: {
+        key?: string;
+        id?: string;
+        typeId?: string;
+    };
+    fields?: Record<string, any>;
+}
+
+interface OrderUpdatePayload {
+    version: number;
+    actions: OrderUpdateAction[];
 }
 
 interface ApiResponse {
@@ -79,8 +81,8 @@ const CLIENT_SECRET: string = 'your-client-secret';
 const AUTH_URL: string = 'https://auth.europe-west1.gcp.commercetools.com/oauth/token'; // Adjust region if necessary
 const API_URL: string = `https://api.europe-west1.gcp.commercetools.com/${PROJECT_KEY}`; // Adjust region if necessary
 
-const PRODUCT_TYPE_KEY: string = 'demo-exclusive-product-type';
-const EXCLUSIVE_ATTRIBUTE_NAME: string = 'exclusive';
+const TYPE_KEY: string = 'optile-order-fields';
+const ORDER_ID: string = 'your-order-id'; // Replace with actual order ID
 
 // --- SIMULATED API FETCH HELPER ---
 
@@ -92,26 +94,29 @@ async function apiFetch(
     url: string,
     method: string,
     token: string | null,
-    payload: AuthPayload | ProductTypePayload | ProductPayload | null = null
-): Promise<AuthResponse | ProductTypeResponse | ProductPayload | ApiResponse> {
+    payload: AuthPayload | TypeDraft | OrderUpdatePayload | null = null
+): Promise<AuthResponse | TypeResponse | OrderUpdatePayload | ApiResponse> {
     console.log(`\n--- SIMULATED API CALL ---`);
     console.log(`METHOD: ${method} to ${url}`);
 
-    // Skip auth and Product Type calls for conciseness, focusing on the Product payload
+    // Skip auth calls for conciseness
     if (url.includes('oauth/token')) {
         console.log(`[AUTH] Successfully obtained Bearer Token (Simulated).`);
         return { token: 'simulated_access_token' };
     }
-    if (url.includes('product-types')) {
-        console.log(`[PRODUCT TYPE] Successfully created/found Product Type: ${PRODUCT_TYPE_KEY} (Simulated).`);
-        return { id: 'pt-id-123', key: PRODUCT_TYPE_KEY };
-    }
-    if (url.includes('products')) {
-        console.log(`[PRODUCT DRAFT] Submitting Product Draft Payload...`);
+    if (url.includes('types')) {
+        console.log(`[TYPE] Successfully created/found Type: ${TYPE_KEY} (Simulated).`);
+        const typePayload = payload as TypeDraft;
+        console.log(`[TYPE] Payload submitted:`);
         console.log(JSON.stringify(payload, null, 2));
-        const productPayload = payload as ProductPayload;
-        console.log(`[PRODUCT CREATION] Success! Product created with key: ${productPayload.key}`);
-        return productPayload;
+        return { id: 'type-id-123', key: TYPE_KEY, version: 1 };
+    }
+    if (url.includes('orders')) {
+        console.log(`[ORDER UPDATE] Submitting Order Update Payload...`);
+        console.log(JSON.stringify(payload, null, 2));
+        const orderPayload = payload as OrderUpdatePayload;
+        console.log(`[ORDER UPDATE] Success! Order updated with version: ${orderPayload.version + 1}`);
+        return orderPayload;
     }
 
     // Default return for simulation
@@ -133,59 +138,118 @@ async function getAuthToken(): Promise<string> {
 }
 
 /**
- * 2. Ensures the Product Type with the 'exclusive' attribute exists.
- * In a real app, you'd check if it exists first.
+ * 2. Creates a Type Definition with custom fields for Orders.
+ * This Type defines the schema for optileRedirectUrl, optileListUrl, and optileIntegration.
  */
-function getProductTypeCreationPayload(): ProductTypePayload {
+function getTypeCreationPayload(): TypeDraft {
     return {
-        key: PRODUCT_TYPE_KEY,
-        name: 'Demo Exclusive Products',
-        description: 'Products that may have an exclusive flag.',
-        attributes: [
+        key: TYPE_KEY,
+        name: {
+            en: 'Optile Order Fields'
+        },
+        description: {
+            en: 'Custom fields for Optile payment integration on Orders'
+        },
+        resourceTypeIds: ['order'], // This Type applies to Orders
+        fieldDefinitions: [
             {
-                name: EXCLUSIVE_ATTRIBUTE_NAME,
-                label: { en: 'Exclusive Product' },
-                type: { name: 'boolean' },
-                isRequired: false,
-                isSearchable: true
+                name: 'optileRedirectUrl',
+                label: { en: 'Optile Redirect URL' },
+                type: { name: 'String' },
+                required: false,
+                inputHint: 'SingleLine'
+            },
+            {
+                name: 'optileListUrl',
+                label: { en: 'Optile List URL' },
+                type: { name: 'String' },
+                required: false,
+                inputHint: 'SingleLine'
+            },
+            {
+                name: 'optileIntegration',
+                label: { en: 'Optile Integration' },
+                type: { name: 'String' },
+                required: false,
+                inputHint: 'SingleLine'
             }
         ]
     };
 }
 
 /**
- * 3. Creates the Product Draft, explicitly setting the 'exclusive' attribute.
+ * 3. Sets custom fields on an existing Order.
  * @param token - The Bearer token.
- * @param productKey - The unique key for the new product.
- * @param isExclusive - The value for the boolean custom field.
+ * @param orderId - The ID of the order to update.
+ * @param orderVersion - The current version of the order (required for optimistic locking).
+ * @param optileRedirectUrl - The Optile redirect URL value.
+ * @param optileListUrl - The Optile list URL value.
+ * @param optileIntegration - The Optile integration value.
  */
-async function createProduct(token: string, productKey: string, isExclusive: boolean): Promise<void> {
-    const payload: ProductPayload = {
-        key: productKey,
-        productType: {
-            key: PRODUCT_TYPE_KEY // Reference the pre-created Product Type
-        },
-        name: {
-            en: `Demo Product ${productKey} (${isExclusive ? 'Exclusive' : 'Standard'})`
-        },
-        slug: {
-            en: `demo-product-${productKey.toLowerCase()}`
-        },
-        masterVariant: {
-            attributes: [
-                // THIS IS THE KEY PART: Setting the custom boolean attribute
-                {
-                    name: EXCLUSIVE_ATTRIBUTE_NAME,
-                    value: isExclusive // The boolean value (true or false)
-                }
-            ]
-        },
-        publish: true
+async function setOrderCustomFields(
+    token: string,
+    orderId: string,
+    orderVersion: number,
+    optileRedirectUrl: string,
+    optileListUrl: string,
+    optileIntegration: string
+): Promise<void> {
+    const payload: OrderUpdatePayload = {
+        version: orderVersion,
+        actions: [
+            {
+                action: 'setCustomField',
+                name: 'optileRedirectUrl',
+                value: optileRedirectUrl
+            },
+            {
+                action: 'setCustomField',
+                name: 'optileListUrl',
+                value: optileListUrl
+            },
+            {
+                action: 'setCustomField',
+                name: 'optileIntegration',
+                value: optileIntegration
+            }
+        ]
     };
 
-    console.log(`\nAttempting to create product: ${productKey} with 'exclusive': ${isExclusive}`);
+    console.log(`\nAttempting to set custom fields on order: ${orderId}`);
+    console.log(`Current order version: ${orderVersion}`);
 
-    const url: string = `${API_URL}/products`;
+    const url: string = `${API_URL}/orders/${orderId}`;
+    await apiFetch(url, 'POST', token, payload);
+}
+
+/**
+ * Alternative: Sets custom type on an order (if the order doesn't have the type yet).
+ * This associates the Type with the order, allowing custom fields to be set.
+ * @param token - The Bearer token.
+ * @param orderId - The ID of the order to update.
+ * @param orderVersion - The current version of the order.
+ */
+async function setOrderCustomType(
+    token: string,
+    orderId: string,
+    orderVersion: number
+): Promise<void> {
+    const payload: OrderUpdatePayload = {
+        version: orderVersion,
+        actions: [
+            {
+                action: 'setCustomType',
+                type: {
+                    key: TYPE_KEY
+                },
+                fields: {} // Empty fields object - fields will be set separately
+            }
+        ]
+    };
+
+    console.log(`\nAttempting to set custom type on order: ${orderId}`);
+
+    const url: string = `${API_URL}/orders/${orderId}`;
     await apiFetch(url, 'POST', token, payload);
 }
 
@@ -195,21 +259,38 @@ async function main(): Promise<void> {
         // 1. Get Authentication Token (Simulated)
         const token: string = await getAuthToken();
 
-        // 2. Ensure Product Type exists (Simulated creation of Product Type payload)
-        // In a real flow, you'd post getProductTypeCreationPayload() to the /product-types endpoint.
-        await apiFetch(`${API_URL}/product-types`, 'POST', token, getProductTypeCreationPayload());
+        // 2. Create Type Definition with custom fields (Simulated)
+        // In a real flow, you'd post getTypeCreationPayload() to the /types endpoint.
+        console.log('\n=============================================');
+        console.log('CREATING TYPE DEFINITION FOR ORDER CUSTOM FIELDS');
+        console.log('=============================================');
+        await apiFetch(`${API_URL}/types`, 'POST', token, getTypeCreationPayload());
 
         console.log('\n=============================================');
-        console.log('STARTING PRODUCT CREATION DEMO');
+        console.log('SETTING CUSTOM FIELDS ON ORDER');
         console.log('=============================================');
 
-        // DEMO 1: Create an Exclusive Product (exclusive: true)
-        await createProduct(token, 'PROD-001-EXCL', true);
-
-        // DEMO 2: Create a Standard Product (exclusive: false)
-        await createProduct(token, 'PROD-002-STD', false);
+        // DEMO: Set custom fields on an order
+        // NOTE: In a real scenario, you would:
+        // 1. First fetch the order to get its current version
+        // 2. Optionally set the custom type if not already set
+        // 3. Then set the custom field values
+        
+        const orderVersion: number = 1; // In real usage, fetch this from the order
+        await setOrderCustomFields(
+            token,
+            ORDER_ID,
+            orderVersion,
+            'https://redirect.optile.com/example',
+            'https://list.optile.com/example',
+            'optile-payment-integration'
+        );
 
         console.log('\nDemo complete. Inspect the simulated payloads above.');
+        console.log('\nNOTE: In production, you must:');
+        console.log('1. Fetch the order first to get its current version');
+        console.log('2. Ensure the Type is created and associated with the order');
+        console.log('3. Use the correct order version for optimistic locking');
 
     } catch (error: unknown) {
         console.error('An error occurred during the demo:', error);
