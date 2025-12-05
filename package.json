@@ -1,0 +1,15 @@
+{
+  "name": "mcp-integration-testing",
+  "version": "1.0.0",
+  "main": "index.js",
+  "repository": "git@github.com:kaizerbienesflaconi/mcp-integration-testing.git",
+  "author": "Kaizer Bienes <kaizer.bienes@flaconi.de>",
+  "license": "MIT",
+  "dependencies": {
+    "tsc": "^2.0.4",
+    "typescript": "^5.9.3"
+  },
+  "devDependencies": {
+    "tsx": "^4.21.0"
+  }
+}
