@@ -35,7 +35,7 @@ function createProduct(
 
     // Requirement #1 & #2: Check discount threshold
     if (discount >= 20) {
-        badges.push({ label: "Sale", color: "#FF0000" });
+        badges.push({ label: "HOT DEAL", color: "#FF0000" });
     }
 
     // Construct the final object
